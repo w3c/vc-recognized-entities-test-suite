@@ -4,9 +4,9 @@
 
 // Each statement is one test per implementation (see statementTest in
 // ../helpers.js). The test sends signed presentations to the verifier's
-// exchange (see the README, "The exchange endpoint"): the conforming
-// presentation must be accepted (200), and each presentation that breaks a
-// rule must be refused (400).
+// endpoint (see the README, "The verify endpoint"): the conforming
+// presentation must be accepted, and each presentation that breaks a rule
+// must be refused.
 
 import {
   listWith, runtimeDateTime, setupStatementMatrix, statementTest,
@@ -18,19 +18,19 @@ import {filterByTag} from 'vc-test-suite-implementations';
 // Verifiers tagged for this suite. Each one gets its own describe below.
 const tag = 'recognized-entities';
 const {match: verifierImplementations} = filterByTag(
-  {tags: [tag], property: 'verifiers'});
+  {tags: [tag], property: 'vpVerifiers'});
 
 describe('3.3 RecognizedAction', function() {
   setupStatementMatrix(this, verifierImplementations.keys());
 
   for(const name of verifierImplementations.keys()) {
-    // The exchange field on this implementation's tagged verifier entry.
+    // The endpoint field on this implementation's tagged vpVerifiers entry.
     // Without it, the tests are skipped.
-    const exchange = verifierImplementations.get(name).settings.verifiers
-      .find(v => v.tags?.includes(tag))?.exchange;
+    const endpoint = verifierImplementations.get(name).settings.vpVerifiers
+      .find(v => v.tags?.includes(tag))?.endpoint;
     describe(name, function() {
       statementTest({
-        name, exchange, rowId: '3-3-recognizedaction-1'
+        name, endpoint, rowId: '3-3-recognizedaction-1'
       }, async ({accepts, refuses}) => {
         await accepts('the conforming presentation', listWith());
         await refuses('3.3 (1): recognizedTo.type RecognizedEntity',
@@ -39,7 +39,7 @@ describe('3.3 RecognizedAction', function() {
           }));
       });
       statementTest({
-        name, exchange, rowId: '3-3-recognizedaction-2'
+        name, endpoint, rowId: '3-3-recognizedaction-2'
       }, async ({accepts, refuses}) => {
         await accepts('the conforming presentation', listWith());
         await refuses('3.3 (2): credentialValidator = []', listWith(doc => {
@@ -48,7 +48,7 @@ describe('3.3 RecognizedAction', function() {
       });
       // Two validators: the credential satisfies the first, not the second.
       statementTest({
-        name, exchange, rowId: '3-3-recognizedaction-3'
+        name, endpoint, rowId: '3-3-recognizedaction-3'
       }, async ({accepts, refuses}) => {
         await accepts('the conforming presentation', listWith());
         await accepts('two validators, both satisfied', listWith(doc => {
@@ -64,7 +64,7 @@ describe('3.3 RecognizedAction', function() {
           }));
       });
       statementTest({
-        name, exchange, rowId: '3-3-recognizedaction-4'
+        name, endpoint, rowId: '3-3-recognizedaction-4'
       }, async ({accepts, refuses}) => {
         await accepts('the conforming presentation', listWith());
         await refuses('3.3 (4): validFrom has milliseconds', listWith(doc => {
@@ -74,7 +74,7 @@ describe('3.3 RecognizedAction', function() {
       });
       // validUntil is in the future, so only its time zone breaks the rule.
       statementTest({
-        name, exchange, rowId: '3-3-recognizedaction-6'
+        name, endpoint, rowId: '3-3-recognizedaction-6'
       }, async ({accepts, refuses}) => {
         await accepts('the conforming presentation', listWith());
         await refuses('3.3 (6): validUntil not in UTC', listWith(doc => {

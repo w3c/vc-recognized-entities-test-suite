@@ -5,8 +5,8 @@ off!
 
 ## Instructions for implementers
 
-The suite tests verifiers. To add yours, add a verifier entry with the
-`recognized-entities` tag and an `exchange` URL to your implementation in
+The suite tests verifiers. To add yours, add a `vpVerifiers` entry with the
+`recognized-entities` tag and an `endpoint` URL to your implementation in
 [vc-test-suite-implementations](https://github.com/w3c/vc-test-suite-implementations),
 or locally in `localConfig.cjs` at the root of this suite:
 
@@ -15,45 +15,71 @@ module.exports = {
   settings: {},
   implementations: [{
     name: 'My verifier',
-    verifiers: [{
+    vpVerifiers: [{
       id: 'https://verifier.example/verifiers/z123',
-      exchange: 'https://verifier.example/workflows/z456/exchanges/z789',
+      endpoint: 'https://verifier.example/verifiers/z123/presentations/verify',
       tags: ['recognized-entities']
     }]
   }]
 };
 ```
 
-A verifier entry with the tag but no `exchange` is listed in the report, and
-its tests are skipped.
+An entry with the tag but no `endpoint` is listed in the report, and its tests
+are skipped.
 
-### The `exchange` endpoint
+### The verify endpoint
 
-The suite uses the `exchange` URL only as an endpoint. It does not need to
-support the rest of a VCALM exchange: no workflow, exchange state, or
-presentation request is used.
+The `endpoint` can be any URL that takes a `verifiablePresentation` and says
+whether it is accepted. A VCALM `/presentations/verify` endpoint fits, but the
+path does not matter and the rest of VCALM is not needed.
 
-The suite sends each test case as its own request:
+The suite sends each test case as its own request, without authentication:
 
 ```http
-POST <exchange>
+POST <endpoint>
 Content-Type: application/json
 
-{"verifiablePresentation": { ... }}
+{
+  "verifiablePresentation": { ... },
+  "options": {"challenge": "...", "domain": "..."}
+}
 ```
-
-The body has the shape of the VCALM "Participate in an Exchange" request.
 
 - **Many requests, one URL.** The suite posts many presentations to the same
   URL. Each must be judged on its own, as if it were the first.
 - **The presentation.** It is signed by a test holder with an `eddsa-jcs-2022`
   `authentication` proof. Its `challenge` is a random value chosen by the
-  suite, and its `domain` is the origin of the `exchange` URL. Its
+  suite, and its `domain` is the origin of the `endpoint` URL. Its
   `verifiableCredential` holds a credential first, then the recognized entity
   credential that lists that credential's issuer.
-- **The response.** Answer `200` when the presentation conforms to section 3
-  of the specification, and `400` when it does not. The suite checks only the
-  status code.
+- **The options.** They repeat the `challenge` and `domain` of the proof, for
+  endpoints that check them. Other endpoints can ignore `options`.
+
+Accept the presentation when it conforms to section 3 of the specification,
+and refuse it when it does not:
+
+| Result | Status | Response body |
+|---|---|---|
+| Accepted | `200` | Optional. `verified`, if present, is `true`. |
+| Refused | `400` | Optional. |
+| Refused | `200` | `verified` is `false`. |
+
+The body, when there is one, is JSON:
+
+```json
+{
+  "verified": false,
+  "problemDetails": [{
+    "type": "https://www.w3.org/TR/vc-data-model#MALFORMED_VALUE_ERROR",
+    "title": "Malformed value",
+    "detail": "The issuer has no type."
+  }]
+}
+```
+
+`problemDetails` is optional, and the suite does not check it. A `200` with
+`problemDetails` and no `verified` counts as accepted, since problem details
+can also be warnings.
 
 The test DIDs are `did:key` identifiers. The credentials use the
 `https://www.w3.org/ns/credentials/v2` and

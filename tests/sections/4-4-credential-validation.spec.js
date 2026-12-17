@@ -4,9 +4,9 @@
 
 // Each statement is one test per implementation (see statementTest in
 // ../helpers.js). The test sends signed presentations to the verifier's
-// exchange (see the README, "The exchange endpoint"): the conforming
-// presentation must be accepted (200), and each presentation that breaks a
-// rule must be refused (400).
+// endpoint (see the README, "The verify endpoint"): the conforming
+// presentation must be accepted, and each presentation that breaks a rule
+// must be refused.
 
 import {
   CONFORMING_VALIDATOR_CODE, listWithValidator, setupStatementMatrix,
@@ -18,7 +18,7 @@ import {filterByTag} from 'vc-test-suite-implementations';
 // Verifiers tagged for this suite. Each one gets its own describe below.
 const tag = 'recognized-entities';
 const {match: verifierImplementations} = filterByTag(
-  {tags: [tag], property: 'verifiers'});
+  {tags: [tag], property: 'vpVerifiers'});
 
 // Validator code that recognizes only the chain and action options, so it
 // throws an UNRECOGNIZED_OPTION_ERROR for evaluationDateTime, which every
@@ -42,14 +42,14 @@ describe('4.4 Credential Validation', function() {
   setupStatementMatrix(this, verifierImplementations.keys());
 
   for(const name of verifierImplementations.keys()) {
-    // The exchange field on this implementation's tagged verifier entry.
+    // The endpoint field on this implementation's tagged vpVerifiers entry.
     // Without it, the tests are skipped.
-    const exchange = verifierImplementations.get(name).settings.verifiers
-      .find(v => v.tags?.includes(tag))?.exchange;
+    const endpoint = verifierImplementations.get(name).settings.vpVerifiers
+      .find(v => v.tags?.includes(tag))?.endpoint;
     describe(name, function() {
       // A validator that throws makes credential validation fail (4.4.1).
       statementTest({
-        name, exchange, rowId: '4-4-credential-validation-2'
+        name, endpoint, rowId: '4-4-credential-validation-2'
       }, async ({accepts, refuses}) => {
         await accepts('a conforming JavaScript validator',
           listWithValidator(CONFORMING_VALIDATOR_CODE));

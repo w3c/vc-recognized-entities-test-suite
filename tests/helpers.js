@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: LicenseRef-w3c-3-clause-bsd-license-2008 OR LicenseRef-w3c-test-suite-license-2023
  */
 
-// Helpers for the section files: the report matrix, the exchange request, and
+// Helpers for the section files: the report matrix, the verify request, and
 // the documents the tests send.
 
 import {
@@ -56,55 +56,71 @@ export async function attempt(failures, label, run) {
   }
 }
 
-// Exchange -----------------------------------------------------------------
+// Verify request -----------------------------------------------------------
 
-// POSTs {verifiablePresentation} with the given credentials to the exchange
-// URL, and returns the HTTP status. The body has the shape of a VCALM
-// Participate in an Exchange request; no other exchange step is used. The test
-// holder signs the presentation for authentication, with a fresh challenge and
-// the exchange's origin as domain.
-export async function participate(exchange, credentials) {
+// POSTs {verifiablePresentation, options} with the given credentials to the
+// endpoint URL, and returns the HTTP status and the `verified` value of the
+// response body, if it has one. The body has the shape of a VCALM Verify
+// Presentation request. The test holder signs the presentation for
+// authentication, with a fresh challenge and the endpoint's origin as domain;
+// options carries the same two values.
+export async function verifyPresentation(endpoint, credentials) {
   const holder = await holderKey();
+  const options = {challenge: randomUUID(), domain: new URL(endpoint).origin};
   const verifiablePresentation = await signPresentation({
     '@context': [CREDENTIALS_V2],
     type: ['VerifiablePresentation'],
     holder: holder.did,
     verifiableCredential: credentials
-  }, holder, {challenge: randomUUID(), domain: new URL(exchange).origin});
-  const response = await fetch(exchange, {
+  }, holder, options);
+  const response = await fetch(endpoint, {
     method: 'POST',
     headers: {'content-type': 'application/json'},
-    body: JSON.stringify({verifiablePresentation})
+    body: JSON.stringify({verifiablePresentation, options})
   });
-  return {status: response.status};
+  // The response body is optional, so one that is not JSON is ignored.
+  const result = await response.json().catch(() => null);
+  return {status: response.status, verified: result?.verified};
+}
+
+// Accepted: 200, unless the body says `verified: false`.
+function isAccepted({status, verified}) {
+  return status === 200 && verified !== false;
+}
+
+// Refused: 400, or 200 with `verified: false` in the body.
+function isRefused({status, verified}) {
+  return status === 400 || (status === 200 && verified === false);
 }
 
 // Statement tests ----------------------------------------------------------
 
 // One test for one statement and one implementation. It fills the report
-// cell, skips when the verifier has no exchange, and runs `checks` with the
-// accepts and refuses checks for that exchange. Each check sends the
-// presentation that `documents` builds, and expects 200 (accepts) or 400
-// (refuses). A failed check is recorded under its label and the next one
-// runs, so the test fails once, with every failed check.
-export function statementTest({name, exchange, rowId}, checks) {
+// cell, skips when the verifier has no endpoint, and runs `checks` with the
+// accepts and refuses checks for that endpoint. Each check sends the
+// presentation that `documents` builds, and expects it to be accepted or
+// refused. A failed check is recorded under its label and the next one runs,
+// so the test fails once, with every failed check.
+export function statementTest({name, endpoint, rowId}, checks) {
   it(NORMATIVE[rowId], async function() {
     this.test.cell = {columnId: name, rowId, statement: NORMATIVE[rowId]};
     this.test.link = LINK[rowId];
     recordRow(rowId, NORMATIVE[rowId]);
-    if(!exchange) {
-      this.test.cell.skipMessage = 'no verifier exchange configured';
+    if(!endpoint) {
+      this.test.cell.skipMessage = 'no verifier endpoint configured';
       this.skip();
     }
     const failures = [];
-    const sends = (label, status, documents) => attempt(
+    const sends = (outcome, isExpected) => (label, documents) => attempt(
       failures, label, async () => {
-        const reply = await participate(exchange, await documents());
-        expect(reply.status).to.equal(status);
+        const reply = await verifyPresentation(endpoint, await documents());
+        expect(isExpected(reply), `expected the presentation to be ${outcome}` +
+          `, got status ${reply.status} and verified ${reply.verified}`)
+          .to.equal(true);
       });
     await checks({
-      accepts: (label, documents) => sends(label, 200, documents),
-      refuses: (label, documents) => sends(label, 400, documents)
+      accepts: sends('accepted', isAccepted),
+      refuses: sends('refused', isRefused)
     });
     expect(failures, 'checks that failed').to.deep.equal([]);
   });
