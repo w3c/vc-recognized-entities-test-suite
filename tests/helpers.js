@@ -114,9 +114,10 @@ export function statementTest({name, endpoint, rowId}, checks) {
     const sends = (outcome, isExpected) => (label, documents) => attempt(
       failures, label, async () => {
         const reply = await verifyPresentation(endpoint, await documents());
-        expect(isExpected(reply), `expected the presentation to be ${outcome}` +
-          `, got status ${reply.status} and verified ${reply.verified}`)
-          .to.equal(true);
+        if(!isExpected(reply)) {
+          throw new Error(`expected the presentation to be ${outcome}, got ` +
+            `status ${reply.status} and verified ${reply.verified}`);
+        }
       });
     await checks({
       accepts: sends('accepted', isAccepted),
